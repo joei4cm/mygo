@@ -1,7 +1,9 @@
 package shader
 
 import (
+	"fmt"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/internal/gpu"
@@ -47,4 +49,89 @@ func TestBackdropImage(t *testing.T) {
 	if gpu.BackdropImage != shader.BackdropImage {
 		t.Fatalf("renderers bind the backdrop as image %d, shaders read image %d", gpu.BackdropImage, shader.BackdropImage)
 	}
+}
+
+// Vec2, Vec3, Int, Uint and Uints write their uniform words and check
+// the uniform's type and size.
+func TestValuesTypes(t *testing.T) {
+	s := MustCompile(`package main
+
+var Pair vec2
+var RGB vec3
+var Signed int
+var Unsigned uint
+var Counts [2]uint
+
+func Fragment() vec4 {
+	if Signed == -3 && Unsigned == 7 && Counts[0] == 2 && Counts[1] == 5 {
+		return vec4(RGB.x+Pair.x, RGB.y+Pair.y, RGB.z, 1)
+	}
+	return vec4(0, 0, 0, 1)
+}
+`)
+	pair := s.Uniform("Pair")
+	rgb := s.Uniform("RGB")
+	signed := s.Uniform("Signed")
+	unsigned := s.Uniform("Unsigned")
+	counts := s.Uniform("Counts")
+
+	v := s.NewValues().
+		Vec2(pair, 0.25, 0.5).
+		Vec3(rgb, 0.75, 0.5, 1.0).
+		Int(signed, -3).
+		Uint(unsigned, 7).
+		Uints(counts, 2, 5)
+
+	img := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
+			s.Draw(p, r, Options{Values: v})
+		})
+	}, 16, 16).Image()
+	o := img.PixOffset(8, 8)
+	got := [4]uint8(img.Pix[o : o+4])
+	want := [4]uint8{255, 255, 255, 255}
+	if got != want {
+		t.Fatalf("rendered pixel = %v, want %v", got, want)
+	}
+
+	// Changing any of the five values changes the output.
+	v.Int(signed, -2)
+	img2 := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
+			s.Draw(p, r, Options{Values: v})
+		})
+	}, 16, 16).Image()
+	o2 := img2.PixOffset(8, 8)
+	if got2 := [4]uint8(img2.Pix[o2 : o2+4]); got2 != ([4]uint8{0, 0, 0, 255}) {
+		t.Fatalf("after changing Signed, pixel = %v, want black", got2)
+	}
+
+	// Verify distinct channels from Vec2 and Vec3.
+	v.Int(signed, -3).Vec2(pair, 0, 0).Vec3(rgb, 1, 0, 0)
+	img3 := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
+			s.Draw(p, r, Options{Values: v})
+		})
+	}, 16, 16).Image()
+	o3 := img3.PixOffset(8, 8)
+	if got3 := [4]uint8(img3.Pix[o3 : o3+4]); got3 != ([4]uint8{255, 0, 0, 255}) {
+		t.Fatalf("Vec3(1,0,0) pixel = %v, want red", got3)
+	}
+
+	mustPanic := func(name, want string, fn func()) {
+		t.Helper()
+		defer func() {
+			r := recover()
+			if r == nil || !strings.Contains(fmt.Sprint(r), want) {
+				t.Errorf("%s: panicked with %v, want %q", name, r, want)
+			}
+		}()
+		fn()
+	}
+	mustPanic("Vec2 wrong type", "not a vec2", func() { v.Vec2(rgb, 1, 2) })
+	mustPanic("Vec3 wrong type", "not a vec3", func() { v.Vec3(pair, 1, 2, 3) })
+	mustPanic("Int wrong type", "not an int", func() { v.Int(unsigned, 1) })
+	mustPanic("Uint wrong type", "not a uint", func() { v.Uint(signed, 1) })
+	mustPanic("Uints wrong type", "not of uints", func() { v.Uints(pair, 1, 2) })
+	mustPanic("Uints too many", "3 numbers", func() { v.Uints(counts, 1, 2, 3) })
 }
