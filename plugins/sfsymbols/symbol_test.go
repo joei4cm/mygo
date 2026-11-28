@@ -47,3 +47,43 @@ func TestSymbolFallback(t *testing.T) {
 		t.Errorf("the fallback's middle is %v, want red", px)
 	}
 }
+
+// TestSymbolNatural checks the flag the Natural modifier sets, and that
+// the modifiers of an element built of nothing touch nothing.
+func TestSymbolNatural(t *testing.T) {
+	var el SymbolElement
+	tt := ui.NewTester(func(c *ui.Context) {
+		el = Symbol(c, "gearshape").Natural()
+	}, 40, 40)
+	if _, ok := tt.Find("gearshape"); !ok {
+		t.Fatal("gearshape not found")
+	}
+	if el.s == nil || !el.s.natural {
+		t.Error("Natural set nothing")
+	}
+	var empty SymbolElement
+	for _, e := range []SymbolElement{
+		empty.Color(ui.RGB(0, 0, 0)), empty.Weight(Bold), empty.Fill(), empty.Natural(), empty.Fallback(box),
+	} {
+		if e.s != nil {
+			t.Error("the modifiers of an element built of nothing made a symbol")
+		}
+	}
+}
+
+// TestWeightFontOrder checks the weights' ordering as AppKit's font weights:
+// strictly heavier, with the zero weight regular and an unnamed weight
+// regular too.
+func TestWeightFontOrder(t *testing.T) {
+	prev := UltraLight.fontWeight()
+	for w := Thin; w <= Black; w++ {
+		v := w.fontWeight()
+		if v <= prev {
+			t.Errorf("weight %d has %v, no heavier than %v", w, v, prev)
+		}
+		prev = v
+	}
+	if got := Weight(9).fontWeight(); got != 0 {
+		t.Errorf("an unnamed weight is %v, want regular", got)
+	}
+}
