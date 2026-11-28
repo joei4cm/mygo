@@ -254,3 +254,66 @@ func TestMainSettingsWindow(t *testing.T) {
 		t.Error("a window among none")
 	}
 }
+
+// TestPhonePermissions checks the permissions phones keep: every one a
+// real permission, and only the ones a phone asks of.
+func TestPhonePermissions(t *testing.T) {
+	seen := map[Permission]bool{}
+	for _, p := range OnPhones() {
+		if seen[p] {
+			t.Errorf("%s twice", p)
+		}
+		seen[p] = true
+		if !p.valid() {
+			t.Errorf("%s is no permission", p)
+		}
+		if p == DeveloperTools || p == AppManagement || p == MediaAppleMusic {
+			t.Errorf("%s is no permission of a phone's", p)
+		}
+	}
+	for _, p := range []Permission{Camera, Microphone, Photos, Contacts, Notifications, Location} {
+		if !seen[p] {
+			t.Errorf("phones keep no %s", p)
+		}
+	}
+}
+
+// TestStatusNames checks what a status calls itself.
+func TestStatusNames(t *testing.T) {
+	got := []string{Unknown.String(), NotDetermined.String(), Denied.String(), Granted.String(), Status(9).String()}
+	want := []string{"unknown", "not determined", "denied", "granted", "unknown"}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("status %d: %q, want %q", i, got[i], want[i])
+		}
+	}
+}
+
+// TestWaitPermission checks Wait reporting at once on a cancelled
+// context, with the permission's own status.
+func TestWaitPermission(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	st, err := Wait(ctx, Camera)
+	if runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
+		// Linux and the browsers keep no camera permission: Wait reports
+		// at once.
+		if !errors.Is(err, errors.ErrUnsupported) || st != Unknown {
+			t.Errorf("Wait = %v, %v, want Unknown and ErrUnsupported where the system keeps none", st, err)
+		}
+		return
+	}
+	switch {
+	case errors.Is(err, context.Canceled):
+		// The system's permission denied or undetermined: Wait polls until
+		// ctx.
+		if st != Denied && st != NotDetermined {
+			t.Errorf("cancelled Wait = %v", st)
+		}
+	default:
+		// Granted, or the unknown some systems report.
+		if err != nil || st == NotDetermined {
+			t.Errorf("Wait = %v, %v", st, err)
+		}
+	}
+}
