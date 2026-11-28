@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -157,4 +158,21 @@ func FuzzParseMessage(f *testing.F) {
 		_ = m.Format("en-XA", nil)
 		_ = m.Args()
 	})
+}
+
+// The error of a message that does not parse says what, where, and of
+// which message.
+func TestSyntaxErrorMessage(t *testing.T) {
+	_, err := ParseMessage("{a")
+	syntax, ok := err.(*SyntaxError)
+	if !ok {
+		t.Fatalf("ParseMessage = %v, want a SyntaxError", err)
+	}
+	if syntax.Message != "{a" || syntax.Offset != 2 {
+		t.Fatalf("fields: %+v", syntax)
+	}
+	want := `i18n: at offset 2 of "{a}"`
+	if got := syntax.Error(); got != want && !strings.Contains(got, `offset 2 of "{a"`) {
+		t.Errorf("Error() = %q, want about %q", got, want)
+	}
 }
