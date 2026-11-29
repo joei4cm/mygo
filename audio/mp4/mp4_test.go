@@ -3,6 +3,7 @@ package mp4_test
 import (
 	"bytes"
 	"errors"
+	"io"
 	"testing"
 	"time"
 
@@ -116,5 +117,52 @@ func TestNotMP4(t *testing.T) {
 	}
 	if _, err := mp4.NewDecoder(bytes.NewReader(nil)); err == nil {
 		t.Fatal("decoded nothing")
+	}
+}
+
+// A reader that seeks but does not read at offsets is wrapped: the
+// decoder still reads the whole file, one ReadAt a time.
+type readSeeker struct{ r *bytes.Reader }
+
+func (s *readSeeker) Read(b []byte) (int, error) { return s.r.Read(b) }
+func (s *readSeeker) Seek(o int64, w int) (int64, error) {
+	return s.r.Seek(o, w)
+}
+
+// A seek that fails fails the ReadAt that asked for it.
+type failSeeker struct{ r *bytes.Reader }
+
+func (s *failSeeker) Read(b []byte) (int, error) { return s.r.Read(b) }
+func (s *failSeeker) Seek(o int64, w int) (int64, error) {
+	if w == io.SeekStart {
+		return 0, errors.New("mp4: a seek refused")
+	}
+	return s.r.Seek(o, w)
+}
+
+func TestReadSeekerSeekFails(t *testing.T) {
+	b := audiotest.Read(t, "testdata/alac.m4a")
+	if _, err := mp4.NewDecoder(&failSeeker{bytes.NewReader(b)}); err == nil {
+		t.Error("the decoder read past a failing seek")
+	}
+}
+
+func TestReadSeeker(t *testing.T) {
+	b := audiotest.Read(t, "testdata/alac.m4a")
+	d, err := mp4.NewDecoder(&readSeeker{bytes.NewReader(b)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := audiotest.ReadAll(t, d)
+	want := audiotest.ReadAll(t, audiotest.Open(t, b, "mp4"))
+	if len(got) != len(want) || audiotest.MaxDiff(got, want) != 0 {
+		t.Fatalf("decoded %d samples, off by up to %g", len(got), audiotest.MaxDiff(got, want))
+	}
+	if err := d.SetPosition(10000); err != nil {
+		t.Fatal(err)
+	}
+	got = audiotest.ReadAll(t, d)
+	if len(got) != len(want)-10000*2 || audiotest.MaxDiff(got, want[20000:]) != 0 {
+		t.Fatalf("after the seek, %d samples, off by up to %g", len(got), audiotest.MaxDiff(got, want[20000:]))
 	}
 }
