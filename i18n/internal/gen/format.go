@@ -18,11 +18,12 @@ import (
 // The formatting data of a locale is a record of slots, strings each:
 // the names of months, weekdays, day periods and eras, the patterns of
 // dates and times, the symbols and patterns of numbers, and the names of
-// time zones' offsets. The generated tables hold, for each locale, only
-// the slots in which it differs from its parent locale (or, for the
-// locales without one, from a synthetic root that holds the value most
-// of them have), as strings of one pool: the locales of a language share
-// almost everything.
+// time zones' offsets. Compact percents also keep CLDR's short percent
+// unit patterns. The generated tables hold, for each locale, only the
+// slots in which it differs from its parent locale (or, for the locales
+// without one, from a synthetic root that holds the value most of them
+// have), as strings of one pool: the locales of a language share almost
+// everything.
 
 // Months: [context][width][month], context format then stand-alone,
 // width abbreviated, narrow, wide.
@@ -102,15 +103,27 @@ type gregorian struct {
 
 type numbersData map[string]json.RawMessage
 
+// percentUnitsData is the short percent unit patterns of a locale.
+type percentUnitsData struct {
+	Main map[string]struct {
+		Units struct {
+			Short struct {
+				Percent map[string]string `json:"concentr-percent"`
+			} `json:"short"`
+		} `json:"units"`
+	} `json:"main"`
+}
+
 // locale is what the generator reads of a locale.
 type localeRecord struct {
 	tag    string
 	values []string // by slot, "" when the locale has none
 	usesB  bool     // its patterns have flexible day periods
-	// compact and intervals are the values of the slots of the halves of
-	// their own (extraHalf): the patterns of compact numbers, and of
-	// intervals of dates.
-	compact, intervals []string
+	// compact, compactPercent and intervals are the values of the slots of
+	// the halves of their own (extraHalf): the patterns of compact numbers,
+	// the short percent unit patterns of compact percents, and the patterns
+	// of intervals of dates.
+	compact, compactPercent, intervals []string
 	// currency, currencyCompact, currencySymbols and currencyNames are
 	// the slots of the currencies: their patterns, those of compact
 	// amounts, their symbols and their names.
@@ -189,6 +202,10 @@ func writeFormatTables(out, cache string, core map[string][]byte) error {
 	numbers, err := readPackage(numbersPackage, cache, func(n string) bool {
 		return inMain(n, "numbers.json", "currencies.json") || n == "main/und/currencies.json"
 	})
+	if err != nil {
+		return err
+	}
+	units, err := readPackage(unitsPackage, cache, func(n string) bool { return inMain(n, "units.json") })
 	if err != nil {
 		return err
 	}
@@ -555,6 +572,33 @@ func writeFormatTables(out, cache string, core map[string][]byte) error {
 			return fmt.Errorf("%s has no unit pattern of amounts of other", tag)
 		}
 		r.currencySymbols, r.currencyNames = currencyNames(codes, currencies[tag], rootCurrencies)
+
+		// Compact percents use CLDR's short percent unit pattern around
+		// the compact number, for both short and long compact displays.
+		var ud percentUnitsData
+		data, ok := units["main/"+tag+"/units.json"]
+		if !ok {
+			return fmt.Errorf("cldr-units-full has no units of %s", tag)
+		}
+		if err := json.Unmarshal(data, &ud); err != nil {
+			return fmt.Errorf("%s units.json: %v", tag, err)
+		}
+		percentPatterns := ud.Main[tag].Units.Short.Percent
+		other := percentPatterns["unitPattern-count-other"]
+		if other == "" {
+			return fmt.Errorf("%s has no short percent unit pattern of other", tag)
+		}
+		r.compactPercent = make([]string, len(currencyPluralForms))
+		for i, form := range currencyPluralForms {
+			p := percentPatterns["unitPattern-count-"+form]
+			if p == "" {
+				p = other
+			}
+			if strings.Count(p, "{0}") != 1 || strings.Contains(p, "{1}") {
+				return fmt.Errorf("%s: the compact percent pattern %q", tag, p)
+			}
+			r.compactPercent[i] = p
+		}
 		records = append(records, r)
 	}
 
@@ -769,6 +813,16 @@ func writeFormatTables(out, cache string, core map[string][]byte) error {
 	b.WriteString("// fmtCompactKeys are the keys of the forms of the compact patterns of a\n// slot, in their order, separated by spaces.\nconst fmtCompactKeys = ")
 	writeLongString(&b, strings.Join(compactKeys, " "))
 	b.WriteString("\n\n")
+
+	compactPercent := func(r *localeRecord) []string { return r.compactPercent }
+	compactPercentHalf, err := extraHalf(records, parentOf, len(records[0].compactPercent), compactPercent)
+	if err != nil {
+		return err
+	}
+	if err := compactPercentHalf.write(&b, "CompactPercent", "compact percents", "the short percent unit patterns of compact percents of the locales"); err != nil {
+		return err
+	}
+	fmt.Fprintf(&b, "// compactPercentSlotCount is the number of plural forms of the short\n// percent unit pattern of a locale, in CLDR's plural order.\nconst compactPercentSlotCount = %d\n\n", len(records[0].compactPercent))
 
 	intervals := func(r *localeRecord) []string { return r.intervals }
 	intervalHalf, err := extraHalf(records, parentOf, len(records[0].intervals), intervals)

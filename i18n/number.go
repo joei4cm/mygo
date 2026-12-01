@@ -108,6 +108,9 @@ type NumberFormatter struct {
 	o        NumberOptions
 	min, max int
 	cur      *currencyFormat // of amounts, nil for numbers
+	// compactPercent is the short percent unit affixes of a compact
+	// percent, nil for every other formatter.
+	compactPercent *compactPercent
 }
 
 type numberFormatterKey struct {
@@ -210,6 +213,9 @@ func (f *NumberFormatter) special(v float64) (string, bool) {
 	p := f.pat
 	if f.cur != nil {
 		p = &f.cur.bare // an amount's sign is spaced from digits only
+	}
+	if cp := f.compactPercentSpecial(); cp != nil {
+		p = cp
 	}
 	switch {
 	case math.IsNaN(v):

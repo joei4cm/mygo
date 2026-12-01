@@ -1,6 +1,9 @@
 package i18n
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 func TestCompactNumbers(t *testing.T) {
 	for _, c := range []struct {
@@ -30,9 +33,51 @@ func TestCompactNumbers(t *testing.T) {
 		{"ja", 12345, NumberOptions{Notation: CompactShort}, "1.2万"},
 		{"de", 12345, NumberOptions{Notation: CompactShort}, "12.345"}, // no compact thousands; grouped from five digits
 		{"sw", -1234, NumberOptions{Notation: CompactShort}, "elfu\u00a0-1.2"},
+		{"sw", 1234, NumberOptions{Notation: CompactLong, SignDisplay: SignAlways}, "elfu +1.2"},
+		{"ak", 1234, NumberOptions{Notation: CompactLong, SignDisplay: SignAlways}, "+apem 1.2"},
 		{"hi", 123456, NumberOptions{Notation: CompactShort}, "1.2\u00a0लाख"},
 		{"ar-EG", 1234, NumberOptions{Notation: CompactShort}, "١٫٢\u00a0ألف"},
 		{"ar-EG-u-nu-latn", 1234, NumberOptions{Notation: CompactShort}, "1.2\u00a0ألف"},
+	} {
+		if got := FormatNumber(c.locale, c.n, c.o); got != c.want {
+			t.Errorf("FormatNumber(%q, %v, %+v) = %q, want %q", c.locale, c.n, c.o, got, c.want)
+		}
+	}
+}
+
+func TestCompactPercents(t *testing.T) {
+	for _, c := range []struct {
+		locale string
+		n      any
+		o      NumberOptions
+		want   string
+	}{
+		{"en", 123.45, NumberOptions{Notation: CompactShort, Percent: true}, "12K%"},
+		// Compact percents use the short percent unit pattern even when the
+		// compact display is long: "12 thousand%", not "12 thousand percent".
+		{"en", 123.45, NumberOptions{Notation: CompactLong, Percent: true}, "12 thousand%"},
+		{"sw", 123.45, NumberOptions{Notation: CompactShort, Percent: true}, "asilimia elfu 12"},
+		{"sw", -0.01234, NumberOptions{Notation: CompactShort, Percent: true}, "asilimia -1.2"},
+		{"sw", 123.45, NumberOptions{Notation: CompactLong, Percent: true}, "asilimia elfu 12"},
+		{"sw", 12.345, NumberOptions{Notation: CompactLong, Percent: true, SignDisplay: SignAlways}, "asilimia elfu +1.2"},
+		{"ak", 12.345, NumberOptions{Notation: CompactLong, Percent: true, SignDisplay: SignAlways}, "+apem 1.2%"},
+		{"fr", 10, NumberOptions{Notation: CompactLong, Percent: true, SignDisplay: SignAlways}, "+mille %"},
+		// Icelandic's short percent unit pattern distinguishes one and other.
+		{"is", 0.01, NumberOptions{Notation: CompactShort, Percent: true}, "1%"},
+		{"is", 0.11, NumberOptions{Notation: CompactShort, Percent: true}, "11 %"},
+		{"is", 10, NumberOptions{Notation: CompactShort, Percent: true}, "1 þ. %"},
+		{"tr", 12.345, NumberOptions{Notation: CompactShort, Percent: true}, "%1,2 B"},
+		{"ar-EG", 123.45, NumberOptions{Notation: CompactShort, Percent: true}, "١٢ ألف٪"},
+		{"ar-EG-u-nu-latn", 123.45, NumberOptions{Notation: CompactShort, Percent: true}, "12 ألف٪"},
+		// Unit patterns keep their own percent sign, even where the number
+		// pattern's percent sign differs.
+		{"ps", 123.45, NumberOptions{Notation: CompactShort, Percent: true}, "۱۲K%"},
+		{"ps-u-nu-latn", 123.45, NumberOptions{Notation: CompactShort, Percent: true}, "12K%"},
+		// NaN and the infinities use the unit's other pattern too.
+		{"sw", math.NaN(), NumberOptions{Notation: CompactShort, Percent: true}, "asilimia NaN"},
+		{"sw", math.Inf(-1), NumberOptions{Notation: CompactShort, Percent: true}, "asilimia -∞"},
+		{"is", math.Inf(1), NumberOptions{Notation: CompactShort, Percent: true}, "∞ %"},
+		{"tr", math.Inf(-1), NumberOptions{Notation: CompactShort, Percent: true}, "%-∞"},
 	} {
 		if got := FormatNumber(c.locale, c.n, c.o); got != c.want {
 			t.Errorf("FormatNumber(%q, %v, %+v) = %q, want %q", c.locale, c.n, c.o, got, c.want)

@@ -1987,9 +1987,11 @@ Package `i18n` is a leaf (it imports golang.org/x/text/language only):
   in every language (`scripts/plurals-golden.ts`, run with Node, whose ICU
   is upstream; Bun on macOS uses Apple's, which differs).
 - **Formatting data** of CLDR's modern locales (effective coverage
-  "modern", 430 locales) comes from cldr-dates-full, cldr-numbers-full and
-  cldr-localenames-full, pinned like cldr-core (`format.go` of the
-  generator writes `format_tables.go`). A locale's data is a record of
+  "modern", 430 locales) comes from cldr-dates-full, cldr-numbers-full,
+  cldr-units-full and cldr-localenames-full, pinned like cldr-core
+  (`format.go` of the generator writes `format_tables.go`). Compact
+  percents wrap their compact number in CLDR's short `concentr-percent`
+  unit pattern. A locale's data is a record of
   slots (month, quarter and weekday names by context and width, day
   periods, eras,
   date, time and date-time patterns, the availableFormats of the

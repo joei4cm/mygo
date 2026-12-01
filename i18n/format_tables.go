@@ -1817,6 +1817,57 @@ const (
 // slot, in their order, separated by spaces.
 const fmtCompactKeys = "0 1 zero one two few many other"
 
+// fmtPackedCompactPercent holds the short percent unit patterns of compact percents of the locales:
+// tables compressed with DEFLATE, one after the other, which package
+// i18n inflates once, as it first uses them. Their lengths:
+const (
+	packedCompactPercentEntriesLen = 519 // the slots of the compact percents in which a locale differs from its parent, three bytes each, big-endian: the slot in the top 9 bits, the index of its string in the 15 others
+	packedCompactPercentLensLen    = 9   // the lengths of the strings of the pool of the compact percents, a byte each
+	packedCompactPercentPoolLen    = 49  // the strings of the compact percents
+)
+
+const fmtPackedCompactPercent = "\xac\x901J\x05A\x10D\xabj\xbag&\xf0\x10\x9bl*s\xa5\x8fт\x82\xa0\xd90PG1\xf6\x18\xde\xc2ۈ`\xa6\x81,\x9b5\x8f~MW\x01\x84I\x90\xa6@\x99\x80`\x11\xa2%H\x16P\xe0B\x14" +
+	"\xba\bE.gI\xc0A\x04\x1dB\xc8\xf1?+\xe1$\x92N!\xe5\x04*\\\x89JW\xa1\xca\xf5\xecϿ/\x9fLzE9W\x91\x067\xa2\xd1Mhr\x03:܉Nw\xa1\xcb\xfd\x0f+2{ͻ\x98" +
+	"c\xeds\xac\xcf\xf79\xd6\xf6=m\xcf\x0f\xaf\xf7s\xac\x8f\xb7}\xdf\xe6X\xb7\x97\xe3\xf1x:n\xdb\xcf\xe6\xd7\x00"
+
+// fmtCompactPercentStarts are where the entries of each locale start in those of the
+// compact percents, counted in entries.
+var fmtCompactPercentStarts = [...]uint16{
+	0, 6, 6, 6, 6, 6, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12,
+	12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12,
+	18, 18, 18, 18, 18, 18, 18, 24, 24, 24, 24, 24, 24, 30, 36, 36, 42, 42,
+	48, 48, 48, 48, 48, 48, 48, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54,
+	54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54,
+	54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54,
+	54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54,
+	54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54,
+	54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54,
+	54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54,
+	54, 54, 54, 54, 54, 54, 54, 54, 54, 60, 60, 60, 60, 60, 60, 60, 60, 60,
+	60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60,
+	60, 60, 66, 72, 72, 78, 78, 84, 84, 84, 84, 84, 84, 90, 90, 90, 90, 90,
+	90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90,
+	90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90,
+	90, 90, 96, 96, 96, 96, 96, 96, 96, 96, 102, 102, 108, 108, 108, 108, 108,
+	108, 113, 113, 113, 113, 113, 113, 113, 113, 113, 113, 113, 113, 113, 113,
+	113, 113, 113, 113, 113, 113, 113, 119, 119, 125, 125, 125, 125, 125, 125,
+	125, 125, 125, 125, 125, 125, 125, 125, 125, 125, 125, 125, 125, 125, 125,
+	131, 131, 131, 131, 131, 131, 131, 131, 131, 131, 131, 131, 131, 131, 131,
+	131, 131, 131, 131, 131, 131, 131, 131, 131, 131, 131, 137, 137, 137, 137,
+	137, 137, 137, 137, 137, 137, 137, 143, 149, 149, 149, 149, 149, 149, 149,
+	149, 149, 149, 149, 149, 149, 149, 149, 149, 149, 155, 155, 155, 161, 161,
+	161, 161, 161, 161, 161, 161, 161, 161, 161, 161, 161, 167, 167, 173, 173,
+	173, 173, 173, 173, 173, 173, 173, 173, 173, 173, 173, 173, 173, 173, 173,
+	173, 173, 173, 173, 173, 173, 173,
+}
+
+// fmtCompactPercentStringCount is the number of strings of the pool of the compact percents.
+const fmtCompactPercentStringCount = 9
+
+// compactPercentSlotCount is the number of plural forms of the short
+// percent unit pattern of a locale, in CLDR's plural order.
+const compactPercentSlotCount = 6
+
 // fmtPackedInterval holds the patterns of intervals of dates of the locales:
 // tables compressed with DEFLATE, one after the other, which package
 // i18n inflates once, as it first uses them. Their lengths:

@@ -38,6 +38,15 @@ var compactTables struct {
 
 var compactLocales [fmtLocaleCount]atomic.Pointer[compactLocale]
 
+// compactPercent is the short percent unit pattern of each plural form,
+// split around {0}.
+type compactPercent [compactPercentSlotCount][2]string
+
+var compactPercentTables struct {
+	once sync.Once
+	pool pool
+}
+
 // compactLocale is the compact patterns of a locale, by numbering system
 // (the default and latn) and display (short and long).
 type compactLocale [2][2]compactStyle
@@ -170,10 +179,44 @@ type compactAmounts interface {
 	compactStyle(f *NumberFormatter) *compactStyle
 }
 
-// initCompact readies a formatter of amounts for compact notation: its
-// separators grouped as compact numbers are, and its patterns of compact
-// amounts.
+// loadCompactPercent reads the short percent unit patterns of d. They
+// wrap the compact number for both short and long compact displays.
+func loadCompactPercent(d *localeData) *compactPercent {
+	loadTables()
+	compactPercentTables.once.Do(func() {
+		t := unpack(fmtPackedCompactPercent, packedCompactPercentEntriesLen, packedCompactPercentLensLen, packedCompactPercentPoolLen)
+		compactPercentTables.pool = newPool(t[0], t[1], t[2], fmtCompactPercentStringCount)
+	})
+	var v [compactPercentSlotCount]string
+	var set [compactPercentSlotCount]bool
+	fillSlots(d.index, &compactPercentTables.pool, fmtCompactPercentStarts[:], v[:], set[:])
+	p := new(compactPercent)
+	for i := range p {
+		p[i][0], p[i][1], _ = strings.Cut(v[i], "{0}")
+	}
+	return p
+}
+
+// compactPercentSpecial returns the pattern of a compact percent's NaN or
+// infinity, or nil when f is not a compact percent.
+func (f *NumberFormatter) compactPercentSpecial() *numberPattern {
+	if !f.o.Percent || f.o.Notation == nil || f.compactPercent == nil {
+		return nil
+	}
+	unit := f.compactPercent[len(f.compactPercent)-1] // other
+	return &numberPattern{
+		prefix: unit[0], suffix: unit[1],
+		negPrefix: unit[0] + f.sys.minus, negSuffix: unit[1],
+	}
+}
+
+// initCompact readies a formatter for compact notation: the short percent
+// unit affixes of a compact percent, and the separators and patterns of
+// compact amounts.
 func initCompact(f *NumberFormatter) {
+	if f.o.Percent {
+		f.compactPercent = loadCompactPercent(f.key.dat())
+	}
 	cf := f.cur
 	if cf == nil {
 		return
@@ -268,6 +311,18 @@ func parseCompactForm(p string, sys *numberSystem) compactForm {
 	return f
 }
 
+// plusAffixes returns the affixes of a positive number written with a
+// plus, in the place the minus of its negative affixes has: after the
+// prefix of a pattern that puts it there, as "elfu -1", before it
+// otherwise, as "-apem 1".
+func plusAffixes(prefix, suffix, negPrefix, negSuffix string, sys *numberSystem) (string, string) {
+	if (strings.Contains(negPrefix, sys.minus) || strings.Contains(negSuffix, sys.minus)) &&
+		strings.ReplaceAll(negPrefix, sys.minus, "") == prefix && strings.ReplaceAll(negSuffix, sys.minus, "") == suffix {
+		return strings.ReplaceAll(negPrefix, sys.minus, sys.plus), strings.ReplaceAll(negSuffix, sys.minus, sys.plus)
+	}
+	return sys.plus + prefix, suffix
+}
+
 // compactAffixes returns the affixes of a subpattern of a compact pattern,
 // and whether it has a number between them.
 func compactAffixes(sub string, sys *numberSystem) (prefix, suffix string, number bool) {
@@ -326,25 +381,45 @@ func formatCompact(f *NumberFormatter, n *Notation, neg bool, intPart, frac stri
 	// pattern (or that of amounts); a percent's around them, or the name
 	// of a currency, in the plural form of the number with its exponent.
 	neg, plus := f.sign(neg, zero)
-	var outerPrefix, outerSuffix, prefix, suffix string
+	var outerPrefix, outerSuffix, prefix, suffix, negPrefix, negSuffix string
 	switch {
 	case form != nil && neg:
 		prefix, suffix = form.negPrefix, form.negSuffix
 	case form != nil:
 		prefix, suffix = form.prefix, form.suffix
+		negPrefix, negSuffix = form.negPrefix, form.negSuffix
 	case f.o.Percent && neg:
 		prefix = f.sys.minus
+	case f.o.Percent:
+		negPrefix, negSuffix = f.sys.minus, ""
 	case neg:
 		prefix, suffix = base.negPrefix, base.negSuffix
 	case !f.o.Percent:
 		prefix, suffix = base.prefix, base.suffix
+		negPrefix, negSuffix = base.negPrefix, base.negSuffix
 	}
 	if plus {
-		// Where a minus goes, as "%+50" of a percent in Turkish.
-		prefix = f.sys.plus + prefix
+		prefix, suffix = plusAffixes(prefix, suffix, negPrefix, negSuffix, f.sys)
 	}
 	if f.o.Percent {
-		outerPrefix, outerSuffix = f.pat.prefix, f.pat.suffix
+		if f.compactPercent != nil {
+			// The unit's plural form follows the rounded percent value,
+			// before compact notation moved its decimal point: 10 is
+			// "1K" for the number but 1000 for the unit's plural form.
+			numInt, numFrac := intPart, frac
+			if exp > 0 {
+				numInt, numFrac = shiftLeft(numInt, numFrac, exp)
+			}
+			num := numInt
+			if numFrac != "" {
+				num += "." + numFrac
+			}
+			o, _ := parseOperands(num)
+			unit := f.compactPercent[int(PluralCategory(f.key.dat().tag, o))]
+			outerPrefix, outerSuffix = unit[0], unit[1]
+		} else {
+			outerPrefix, outerSuffix = f.pat.prefix, f.pat.suffix
+		}
 	}
 	if f.cur != nil && f.cur.units != nil {
 		u := &f.cur.units[f.cur.plural(f, intPart, frac, exp)]

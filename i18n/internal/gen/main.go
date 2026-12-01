@@ -5,12 +5,14 @@
 // samples CLDR gives of each plural category, which the tests check the
 // compiled rules against; and format_tables.go, what formatting numbers
 // and dates needs of the locales of CLDR's modern coverage (format.go),
-// and relative_tables.go, the patterns of relative times (relative.go).
+// the short percent unit patterns of compact percents, and
+// relative_tables.go, the patterns of relative times (relative.go).
 //
 // The data comes from the npm packages of cldr-json (cldr-core,
-// cldr-dates-full, cldr-numbers-full and cldr-localenames-full), each
-// checked against its SHA-256: no network data reaches the tables
-// unchecked, and generating them again gives the same files.
+// cldr-dates-full, cldr-numbers-full, cldr-units-full and
+// cldr-localenames-full), each checked against its SHA-256: no network
+// data reaches the tables unchecked, and generating them again gives the
+// same files.
 package main
 
 import (
@@ -46,6 +48,7 @@ var (
 	corePackage        = cldrPackage{"cldr-core", "5310e0c7a06c1feb83dc8e54c8584bbe0b9c2ea8320172a18d541986b124585d"}
 	datesPackage       = cldrPackage{"cldr-dates-full", "0256f1cefeca14f7d515be4872dda48fcdd7e75381430f25aafd0143eae5b430"}
 	numbersPackage     = cldrPackage{"cldr-numbers-full", "2d17a1453c559a62112caeed52e0bcfe3cb8539c99d239ae7b7ed4d0827679d9"}
+	unitsPackage       = cldrPackage{"cldr-units-full", "754d55f183570c53029a77493302f432fb3e905df35a715f9cb022e2ebcb093c"}
 	localeNamesPackage = cldrPackage{"cldr-localenames-full", "7f2ac7fd3b5d90f56ad127f9ed5ae67b58b3e556818f55530b9f47bb81bcde57"}
 )
 
